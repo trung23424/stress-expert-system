@@ -1,0 +1,2 @@
+streamlit>=1.32.0
+pyswip>=0.2.11
