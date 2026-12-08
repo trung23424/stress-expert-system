@@ -248,9 +248,12 @@ và kiểm thử bằng dữ liệu tổng hợp để phục vụ việc mở r
 
 ### Giao diện và giới hạn
 
-Bước 6 hiển thị đầy đủ danh sách của từng nhóm, các mức trội và nguồn tham
-khảo từng mục. Phần giải thích có ba độ thuộc, giá trị lớn nhất, mọi luật đã
-áp dụng và liên kết giữa lời khuyên với các luật đề xuất. Có thể xem toàn bộ
+Sau khi gửi khảo sát, giao diện hiển thị **điểm stress, kết luận và đầy đủ lời
+khuyên theo từng nhóm trước**. Phần **Giải thích kết quả** nằm phía sau, gồm
+trung bình, mờ hóa, kích hoạt luật, tổng hợp, giải mờ và giải thích lựa chọn
+lời khuyên. Các đồ thị vẫn nằm trực tiếp trong bước mờ hóa và tổng hợp.
+Phần giải thích lời khuyên có ba độ thuộc, giá trị lớn nhất, mọi luật đã áp
+dụng và liên kết giữa lời khuyên với các luật đề xuất. Có thể xem toàn bộ
 9 luật trong phần mở rộng ở cuối trang, kể cả trước khi trả lời khảo sát.
 
 Kết quả rỗng được mô tả là chưa có lời khuyên bổ sung được chọn theo bộ luật,

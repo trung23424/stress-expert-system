@@ -28,7 +28,7 @@ class SurveyAppTests(unittest.TestCase):
         self.assertEqual(len(self.app.exception), 0)
         self.assertEqual(len(self.app.warning), 1)
         self.assertEqual(len(self.app.metric), 0)
-        self.assertNotIn("6. Lời khuyên theo biểu hiện", [heading.value for heading in self.app.subheader])
+        self.assertNotIn("Lời khuyên theo biểu hiện", [heading.value for heading in self.app.subheader])
 
     def test_zero_and_maximum_answers(self):
         for score, level, index in ((0, "Bình thường", "8.33 / 100"), (3, "Rất nặng", "91.67 / 100")):
@@ -54,8 +54,8 @@ class SurveyAppTests(unittest.TestCase):
         self.assertEqual(metrics["Căng thẳng kéo dài"], "3.00 / 3")
         headings = [heading.value for heading in self.app.subheader]
         self.assertIn("3. Kích hoạt luật (4/27 luật)", headings)
-        self.assertIn("5. Giải mờ và kết luận", headings)
-        self.assertIn("6. Lời khuyên theo biểu hiện", headings)
+        self.assertIn("5. Giải mờ và xác định mức stress", headings)
+        self.assertIn("Lời khuyên theo biểu hiện", headings)
         self.assertIn("Khó thư giãn — 2 lời khuyên", headings)
         self.assertIn("Dễ kích động — 2 lời khuyên", headings)
         self.assertIn("Căng thẳng kéo dài — 3 lời khuyên", headings)
@@ -63,6 +63,18 @@ class SurveyAppTests(unittest.TestCase):
         charts = self.app.get("vega_lite_chart") + self.app.get("arrow_vega_lite_chart")
         self.assertEqual(len(charts), 9)
         self.assertNotIn("Xem đồ thị hàm thuộc và vùng tổng hợp", [item.label for item in self.app.expander])
+        # Results and every advice group must precede explanations and charts.
+        self.assertLess(headings.index("Kết quả đánh giá stress"), headings.index("Lời khuyên theo biểu hiện"))
+        self.assertLess(headings.index("Căng thẳng kéo dài — 3 lời khuyên"), headings.index("Giải thích kết quả"))
+        self.assertLess(headings.index("Giải thích kết quả"), headings.index("1. Điểm trung bình theo biểu hiện"))
+        self.assertEqual([metric.label for metric in self.app.metric[:2]],
+                         ["Chỉ số stress của mô hình", "Mức stress"])
+        nodes = list(self.app)
+        last_advice = next(i for i, node in enumerate(nodes)
+                           if node.type == "subheader" and node.value == "Căng thẳng kéo dài — 3 lời khuyên")
+        explanation_nodes = [i for i, node in enumerate(nodes)
+                             if node.type in ("dataframe", "arrow_data_frame", "vega_lite_chart", "arrow_vega_lite_chart", "expander")]
+        self.assertTrue(all(index > last_advice for index in explanation_nodes))
 
     def test_advice_worked_example_and_rule_trace(self):
         self.submit([3] * 3 + [0] * 3 + [1] * 3)
@@ -82,10 +94,12 @@ class SurveyAppTests(unittest.TestCase):
         # Render the advice component separately using the exact fuzzy boundary.
         app = AppTest.from_string('''
 from advice_engine import infer_advice
-from app import render_advice_results
+from app import render_advice_results, render_advice_explanations
 from fuzzy_engine import fuzzify
 from questionnaire import SYMPTOM_GROUPS
-render_advice_results(infer_advice({group.key: fuzzify(2.25) for group in SYMPTOM_GROUPS}))
+results = infer_advice({group.key: fuzzify(2.25) for group in SYMPTOM_GROUPS})
+render_advice_results(results)
+render_advice_explanations(results)
 ''').run(timeout=20)
         self.assertEqual(len(app.exception), 0)
         for group in ("Khó thư giãn", "Dễ kích động", "Căng thẳng kéo dài"):

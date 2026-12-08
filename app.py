@@ -17,19 +17,22 @@ from fuzzy_charts import aggregated_output_chart, input_membership_chart, output
 from questionnaire import SCORE_LABELS, SYMPTOM_GROUPS, calculate_group_averages
 
 
+def render_stress_summary(result: FuzzyResult) -> None:
+    st.subheader("Kết quả đánh giá stress")
+    score_column, level_column = st.columns(2)
+    score_column.metric("Chỉ số stress của mô hình", f"{result.score:.2f} / 100")
+    level_column.metric("Mức stress", result.level)
+    st.write(f"**Kết luận theo mô hình: {result.level}.**")
+
+
 def render_advice_results(results: tuple[GroupAdviceResult, ...]) -> None:
-    st.subheader("6. Lời khuyên theo biểu hiện")
-    st.write(
-        "Mỗi nhóm chọn các mức có độ thuộc lớn nhất; khi hòa, áp dụng tất cả luật "
-        "tương ứng và gộp lời khuyên trùng nhau."
-    )
+    st.subheader("Lời khuyên theo biểu hiện")
     st.caption(
         "Nội dung tham khảo WHO/NHS; việc gán lời khuyên vào mức Vừa/Cao là thiết kế "
         "của đồ án, chưa được kiểm định."
     )
     for group in results:
         st.subheader(f"{group.group_title} — {len(group.selections)} lời khuyên")
-        st.write(f"Mức được dùng để chọn lời khuyên: **{' và '.join(group.dominant_levels)}**.")
         if not group.selections:
             st.info("Chưa có lời khuyên bổ sung được chọn cho nhóm này theo bộ luật hiện tại.")
         for number, selection in enumerate(group.selections, start=1):
@@ -40,6 +43,14 @@ def render_advice_results(results: tuple[GroupAdviceResult, ...]) -> None:
                 f"[{source.title}]({source.url})" for source in advice.sources
             ))
 
+
+def render_advice_explanations(results: tuple[GroupAdviceResult, ...]) -> None:
+    st.subheader("6. Giải thích lựa chọn lời khuyên")
+    st.write(
+        "Mỗi nhóm chọn các mức có độ thuộc lớn nhất; khi hòa, áp dụng tất cả luật "
+        "tương ứng và gộp lời khuyên trùng nhau."
+    )
+    for group in results:
         with st.expander(f"Vì sao chọn lời khuyên cho {group.group_title}?"):
             st.dataframe(
                 [{"Mức": level, "Độ thuộc": group.memberships[level],
@@ -73,7 +84,7 @@ def render_advice_results(results: tuple[GroupAdviceResult, ...]) -> None:
             )
 
 
-def render_fuzzy_result(result: FuzzyResult, averages: dict[str, float]) -> None:
+def render_fuzzy_explanation(result: FuzzyResult, averages: dict[str, float]) -> None:
     st.subheader("2. Mờ hóa các biểu hiện")
     st.dataframe(
         [
@@ -146,11 +157,7 @@ def render_fuzzy_result(result: FuzzyResult, averages: dict[str, float]) -> None
         f"Vùng tô là kết quả ghép bằng max; đường đứng đánh dấu trọng tâm z* = {result.score:.4f}."
     )
 
-    st.subheader("5. Giải mờ và kết luận")
-    score_column, level_column = st.columns(2)
-    score_column.metric("Chỉ số stress của mô hình", f"{result.score:.2f} / 100")
-    level_column.metric("Mức stress", result.level)
-    st.write(f"**Kết luận theo mô hình: {result.level}.**")
+    st.subheader("5. Giải mờ và xác định mức stress")
     st.write(
         "Chỉ số được tính bằng trọng tâm của vùng đầu ra tổng hợp. "
         "Mức kết luận là tập đầu ra có độ thuộc lớn nhất tại chỉ số đó; "
@@ -215,6 +222,11 @@ def main() -> None:
             st.warning(str(exc))
             return
 
+        render_stress_summary(result)
+        render_advice_results(advice_results)
+
+        st.divider()
+        st.subheader("Giải thích kết quả")
         st.subheader("1. Điểm trung bình theo biểu hiện")
         for column, group in zip(st.columns(len(SYMPTOM_GROUPS)), SYMPTOM_GROUPS):
             column.metric(group.title, f"{averages[group.key]:.2f} / 3")
@@ -224,8 +236,8 @@ def main() -> None:
                 expression = " + ".join(str(value) for value in values)
                 st.write(f"**{group.title}:** ({expression}) ÷ {len(values)} = {averages[group.key]:.2f}")
             st.caption("Các câu có trọng số bằng nhau; giá trị đầy đủ được dùng cho suy luận.")
-        render_fuzzy_result(result, averages)
-        render_advice_results(advice_results)
+        render_fuzzy_explanation(result, averages)
+        render_advice_explanations(advice_results)
 
     with st.expander("Xem toàn bộ 27 luật của mô hình"):
         st.dataframe([
