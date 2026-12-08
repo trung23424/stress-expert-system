@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import streamlit as st
 
+from advice_engine import GroupAdviceResult, infer_advice
+from advice_kb import ADVICE_RULES
 from fuzzy_engine import (
     INPUT_LEVELS,
     OUTPUT_LEVELS,
@@ -13,6 +15,62 @@ from fuzzy_engine import (
 )
 from fuzzy_charts import aggregated_output_chart, input_membership_chart, output_membership_chart
 from questionnaire import SCORE_LABELS, SYMPTOM_GROUPS, calculate_group_averages
+
+
+def render_advice_results(results: tuple[GroupAdviceResult, ...]) -> None:
+    st.subheader("6. Lời khuyên theo biểu hiện")
+    st.write(
+        "Mỗi nhóm chọn các mức có độ thuộc lớn nhất; khi hòa, áp dụng tất cả luật "
+        "tương ứng và gộp lời khuyên trùng nhau."
+    )
+    st.caption(
+        "Nội dung tham khảo WHO/NHS; việc gán lời khuyên vào mức Vừa/Cao là thiết kế "
+        "của đồ án, chưa được kiểm định."
+    )
+    for group in results:
+        st.subheader(f"{group.group_title} — {len(group.selections)} lời khuyên")
+        st.write(f"Mức được dùng để chọn lời khuyên: **{' và '.join(group.dominant_levels)}**.")
+        if not group.selections:
+            st.info("Chưa có lời khuyên bổ sung được chọn cho nhóm này theo bộ luật hiện tại.")
+        for number, selection in enumerate(group.selections, start=1):
+            advice = selection.advice
+            st.markdown(f"**{number}. {advice.title}**")
+            st.write(advice.content)
+            st.caption("Nguồn: " + " · ".join(
+                f"[{source.title}]({source.url})" for source in advice.sources
+            ))
+
+        with st.expander(f"Vì sao chọn lời khuyên cho {group.group_title}?"):
+            st.dataframe(
+                [{"Mức": level, "Độ thuộc": group.memberships[level],
+                  "Được chọn": level in group.dominant_levels} for level in INPUT_LEVELS],
+                column_config={"Độ thuộc": st.column_config.NumberColumn(format="%.10f")},
+                hide_index=True,
+                use_container_width=True,
+            )
+            st.write(f"Độ thuộc lớn nhất: **{group.maximum_degree:.10f}**.")
+            st.dataframe(
+                [{"Luật": match.rule.id, "Mức điều kiện": match.rule.level,
+                  "Độ thuộc điều kiện": match.degree,
+                  "Kết quả luật": ", ".join(match.rule.advice_ids) or "Không thêm lời khuyên"}
+                 for match in group.applied_rules],
+                column_config={"Độ thuộc điều kiện": st.column_config.NumberColumn(format="%.10f")},
+                hide_index=True,
+                use_container_width=True,
+            )
+            if group.selections:
+                st.dataframe(
+                    [{"Lời khuyên": f"{selection.advice.id} — {selection.advice.title}",
+                      "Các luật đề xuất": ", ".join(match.rule.id for match in selection.applied_rules)}
+                     for selection in group.selections],
+                    hide_index=True,
+                    use_container_width=True,
+                )
+            st.caption(
+                "So sánh trên giá trị chưa làm tròn; chênh lệch tối đa 10⁻⁹ được coi là hòa. "
+                "Độ thuộc không phải xác suất hiệu quả. Luật mức Thấp trả về danh sách rỗng, "
+                "không có nghĩa là không cần hỗ trợ."
+            )
 
 
 def render_fuzzy_result(result: FuzzyResult, averages: dict[str, float]) -> None:
@@ -152,6 +210,7 @@ def main() -> None:
         try:
             averages = calculate_group_averages(answers)
             result = infer_stress(averages)
+            advice_results = infer_advice(result.memberships)
         except ValueError as exc:
             st.warning(str(exc))
             return
@@ -166,6 +225,7 @@ def main() -> None:
                 st.write(f"**{group.title}:** ({expression}) ÷ {len(values)} = {averages[group.key]:.2f}")
             st.caption("Các câu có trọng số bằng nhau; giá trị đầy đủ được dùng cho suy luận.")
         render_fuzzy_result(result, averages)
+        render_advice_results(advice_results)
 
     with st.expander("Xem toàn bộ 27 luật của mô hình"):
         st.dataframe([
@@ -173,6 +233,14 @@ def main() -> None:
                 group.title: term for group, term in zip(SYMPTOM_GROUPS, rule.antecedents)
             }, "Kết luận": rule.consequent}
             for rule in RULES
+        ], hide_index=True, use_container_width=True)
+
+    with st.expander("Xem toàn bộ 9 luật chọn lời khuyên"):
+        titles = {group.key: group.title for group in SYMPTOM_GROUPS}
+        st.dataframe([
+            {"Luật": rule.id, "Biểu hiện": titles[rule.group_key], "Mức trội": rule.level,
+             "Lời khuyên": ", ".join(rule.advice_ids) or "Không thêm lời khuyên"}
+            for rule in ADVICE_RULES
         ], hide_index=True, use_container_width=True)
 
 

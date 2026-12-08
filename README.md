@@ -152,6 +152,115 @@ cho thấy **nhãn kết luận không giảm** khi tăng một đầu vào và 
 còn lại cố định. Đây không phải bằng chứng cho mọi điểm đầu vào liên tục hoặc
 cho một phiên bản bảng hỏi/bộ luật khác.
 
+## 6. Lời khuyên theo biểu hiện
+
+Tầng khuyến nghị dùng **suy diễn tiến bằng luật rõ trên các mức trội** của
+từng nhóm, lấy trực tiếp `FuzzyResult.memberships`. Độ thuộc không được coi
+là xác suất hiệu quả, không nhân trọng số và không lọc bằng ngưỡng tuyệt đối.
+
+### Chọn mức trội
+
+Với mỗi nhóm, tìm `m = max(Thấp, Vừa, Cao)`, rồi giữ mọi mức cách `m` không
+quá **1e-9**. So sánh trên giá trị đầy đủ trước khi làm tròn. Đây là dung sai
+tuyệt đối để xử lý sai số số thực, không phải ngưỡng lựa chọn lời khuyên.
+
+- Thấp trội: áp dụng luật Thấp, trả danh sách rỗng và ghi nhận luật trong vết suy luận.
+- Vừa trội: áp dụng luật Vừa.
+- Cao trội: áp dụng luật Cao.
+- Thấp/Vừa hòa: áp dụng cả hai; nội dung lấy từ luật Vừa.
+- Vừa/Cao hòa: áp dụng cả hai, ghép các lời khuyên theo mã và giữ đủ nguồn gốc.
+
+Dữ liệu phải có đúng ba nhóm, mỗi nhóm đủ ba độ thuộc hữu hạn trong [0, 1],
+và ít nhất một độ thuộc lớn hơn 0. Dữ liệu thiếu/sai được báo lỗi, không giả
+thành kết quả rỗng. Không yêu cầu tổng độ thuộc bằng 1 vì đó không phải điều
+kiện chung của tập mờ.
+
+### Kho nội dung và nguồn tham khảo
+
+| Mã | Nhóm | Nội dung |
+|---|---|---|
+| TG01 | Khó thư giãn | Dành khoảng nghỉ |
+| TG02 | Khó thư giãn | Hoạt động yêu thích |
+| TG03 | Khó thư giãn | Hướng chú ý về hiện tại |
+| TG04 | Khó thư giãn | Nhận diện suy nghĩ |
+| KD01 | Dễ kích động | Nhận diện dấu hiệu |
+| KD02 | Dễ kích động | Nhận diện tình huống |
+| KD03 | Dễ kích động | Tạm dừng phản hồi |
+| KD04 | Dễ kích động | Trao đổi với người tin cậy |
+| CT01 | Căng thẳng kéo dài | Xác định ưu tiên |
+| CT02 | Căng thẳng kéo dài | Tập trung việc có thể thay đổi |
+| CT03 | Căng thẳng kéo dài | Chia nhỏ nhiệm vụ |
+| CT04 | Căng thẳng kéo dài | Tìm sự hỗ trợ |
+
+Nội dung đầy đủ nằm trong `advice_kb.py`, mỗi mục có mã, nhóm, tiêu đề, hướng
+dẫn thực hiện, thứ tự hiển thị và liên kết nguồn:
+
+- TG01–TG02, CT01–CT04: [NHS — Stress](https://www.nhs.uk/mental-health/feelings-symptoms-behaviours/feelings-and-symptoms/stress/).
+- TG03–TG04: [WHO — Doing What Matters in Times of Stress](https://www.who.int/publications/i/item/9789240003927).
+- KD01–KD04: [NHS — Anger](https://www.nhs.uk/mental-health/feelings-symptoms-behaviours/feelings-and-symptoms/anger/).
+
+Các nguồn hỗ trợ nội dung tự chăm sóc. **Việc gán nội dung vào mức Vừa/Cao
+là thiết kế của đồ án, không phải bộ luật do WHO/NHS xác nhận và chưa được
+kiểm định lâm sàng.**
+
+### Toàn bộ 9 luật
+
+Điều kiện mỗi luật là mức tương ứng nằm trong tập các mức trội của nhóm.
+
+| Mã luật | Nhóm | Mức | Kết quả |
+|---|---|---|---|
+| R_TG_LOW | Khó thư giãn | Thấp | Không thêm lời khuyên |
+| R_TG_MED | Khó thư giãn | Vừa | TG01, TG02 |
+| R_TG_HIGH | Khó thư giãn | Cao | TG01, TG03, TG04 |
+| R_KD_LOW | Dễ kích động | Thấp | Không thêm lời khuyên |
+| R_KD_MED | Dễ kích động | Vừa | KD01, KD02 |
+| R_KD_HIGH | Dễ kích động | Cao | KD01, KD03, KD04 |
+| R_CT_LOW | Căng thẳng kéo dài | Thấp | Không thêm lời khuyên |
+| R_CT_MED | Căng thẳng kéo dài | Vừa | CT01, CT02 |
+| R_CT_HIGH | Căng thẳng kéo dài | Cao | CT01, CT03, CT04 |
+
+Mọi luật khớp đều được áp dụng. Nội dung trùng mã chỉ xuất hiện một lần,
+nhưng lưu đủ mọi luật đề xuất. Sắp xếp theo thứ tự biên soạn rồi theo mã,
+không phụ thuộc thứ tự khai báo luật. Không cắt thành danh sách top-k.
+
+### Ví dụ và số lượng kết quả
+
+Trung bình **3, 0, 1** lần lượt cho ba nhóm:
+
+| Nhóm | Mức trội | Luật | Kết quả |
+|---|---|---|---|
+| Khó thư giãn | Cao | R_TG_HIGH | TG01, TG03, TG04 (3 mục) |
+| Dễ kích động | Thấp | R_KD_LOW | Rỗng (0 mục) |
+| Căng thẳng kéo dài | Vừa | R_CT_MED | CT01, CT02 (2 mục) |
+
+Đầu vào tổng hợp `Thấp = 0, Vừa = 0.5, Cao = 0.5` cho nhóm Khó thư giãn sẽ
+chọn cả R_TG_MED và R_TG_HIGH, trả **4 mục** TG01–TG04. TG01 giữ cả hai luật
+làm lý do lựa chọn.
+
+Với kho hiện tại, số lượng mỗi nhóm có thể là **0, 2, 3 hoặc 4**, chưa có
+trường hợp đúng 1 mục. Bộ suy diễn không áp đặt các số lượng này; thay đổi
+kho nội dung/luật có thể thay đổi số kết quả.
+
+**Lưu ý về trường hợp hòa:** ba câu có điểm nguyên 0–3 tạo ra trung bình
+cách nhau 1/3. Các điểm hòa 0,75 và 2,25 không đạt được từ bảng hỏi hiện tại.
+Vì vậy đầu vào thực tế hiện cho 0, 2 hoặc 3 mục; trường hợp 4 mục được hỗ trợ
+và kiểm thử bằng dữ liệu tổng hợp để phục vụ việc mở rộng bảng hỏi sau này.
+
+### Giao diện và giới hạn
+
+Bước 6 hiển thị đầy đủ danh sách của từng nhóm, các mức trội và nguồn tham
+khảo từng mục. Phần giải thích có ba độ thuộc, giá trị lớn nhất, mọi luật đã
+áp dụng và liên kết giữa lời khuyên với các luật đề xuất. Có thể xem toàn bộ
+9 luật trong phần mở rộng ở cuối trang, kể cả trước khi trả lời khảo sát.
+
+Kết quả rỗng được mô tả là chưa có lời khuyên bổ sung được chọn theo bộ luật,
+**không có nghĩa là không cần hỗ trợ**. Tầng chọn lời khuyên chỉ xét biểu hiện
+tương ứng, không dùng mức stress tổng thể làm điều kiện lựa chọn.
+
+Cách chọn mức trội bỏ qua các mức có độ thuộc nhỏ hơn. Khi vượt ranh giới
+giữa hai mức, danh sách có thể thay đổi đột ngột; đây là đặc tính của quy tắc
+lựa chọn, không phải một hệ suy luận mờ liên tục cho mức phù hợp lời khuyên.
+
 ## Chạy ứng dụng
 
 Cần Python **3.10+**:
@@ -171,10 +280,13 @@ Mở <http://localhost:8501>. Dừng bằng **Ctrl+C**.
 - `questionnaire.py`: câu hỏi, nhóm biểu hiện và tính trung bình.
 - `fuzzy_engine.py`: hàm thuộc, 27 luật, mức kích hoạt, tổng hợp và giải mờ.
 - `fuzzy_charts.py`: đồ thị đầu vào, các vùng đầu ra sau cắt và vùng tổng hợp.
+- `advice_kb.py`: 12 nội dung có nguồn tham khảo và 9 luật chọn lời khuyên.
+- `advice_engine.py`: chọn mức trội, suy diễn luật, gộp trùng và giải thích.
 - `app.py`: giao diện, vết suy luận, đồ thị và kết luận.
 - `stress_kb.pl`: cơ sở luật Prolog của phiên bản cũ, không dùng trong mô hình mới.
 - `tests/`: kiểm tra điểm trung bình, các luật, phép min/max, trọng tâm, ranh giới
-  kết luận và toàn bộ 1.000 bộ điểm trung bình có thể có.
+  kết luận và toàn bộ 1.000 bộ điểm trung bình có thể có; kiểm tra lời khuyên,
+  trường hợp hòa, gộp trùng, tính độc lập từng nhóm và giao diện bước 6.
 
 ```bash
 python3 -m unittest discover -s tests -v
