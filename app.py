@@ -17,12 +17,27 @@ from fuzzy_charts import aggregated_output_chart, input_membership_chart, output
 from questionnaire import SCORE_LABELS, SYMPTOM_GROUPS, calculate_group_averages
 
 
+STRESS_LEVEL_ALERTS: dict[str, tuple[str, str]] = {
+    "Bình thường": ("success", "🟢 **Kết luận theo mô hình: Bình thường.** Trạng thái tâm lý ổn định."),
+    "Nhẹ": ("info", "🔵 **Kết luận theo mô hình: Nhẹ.** Có dấu hiệu căng thẳng nhẹ, nên điều chỉnh nhịp sinh hoạt."),
+    "Vừa": ("warning", "🟠 **Kết luận theo mô hình: Vừa.** Cần chủ động áp dụng các biện pháp thư giãn và giảm tải."),
+    "Nặng": ("error", "🔴 **Kết luận theo mô hình: Nặng.** Mức độ căng thẳng cao, khuyến nghị tìm sự hỗ trợ chuyên môn."),
+    "Rất nặng": ("error", "🚨 **Kết luận theo mô hình: Rất nặng.** Cảnh báo mức nghiêm trọng, nên thăm khám chuyên gia sớm."),
+}
+
+
 def render_stress_summary(result: FuzzyResult) -> None:
     st.subheader("Kết quả đánh giá stress")
     score_column, level_column = st.columns(2)
     score_column.metric("Chỉ số stress của mô hình", f"{result.score:.2f} / 100")
     level_column.metric("Mức stress", result.level)
-    st.write(f"**Kết luận theo mô hình: {result.level}.**")
+    st.progress(min(max(result.score / 100.0, 0.0), 1.0))
+
+    alert_kind, alert_message = STRESS_LEVEL_ALERTS.get(
+        result.level,
+        ("warning", f"**Kết luận theo mô hình: {result.level}.**"),
+    )
+    getattr(st, alert_kind)(alert_message)
 
 
 def render_advice_results(results: tuple[GroupAdviceResult, ...]) -> None:
@@ -179,8 +194,65 @@ def render_fuzzy_explanation(result: FuzzyResult, averages: dict[str, float]) ->
         )
 
 
+def render_architecture_sidebar() -> None:
+    """Hiển thị tóm tắt chi tiết kiến trúc Hệ chuyên gia để giảng viên theo dõi và nhóm vấn đáp."""
+    with st.sidebar:
+        st.header("🏛️ Kiến trúc Hệ chuyên gia")
+        st.markdown(
+            "Hệ thống áp dụng mô hình **Suy luận mờ Mamdani** để đánh giá mức độ căng thẳng "
+            "và đề xuất giải pháp can thiệp theo từng nhóm biểu hiện."
+        )
+
+        st.markdown(
+            "**1. Thu thập dữ liệu đầu vào (Input)**\n"
+            "- **9 câu hỏi** (thang `0–3`), chia đều vào **3 nhóm biểu hiện**: "
+            "*Khó thư giãn*, *Dễ kích động*, *Căng thẳng kéo dài*.\n"
+            "- Bắt buộc trả lời đủ 9 câu; tính trung bình cộng $x \\in [0, 3]$ cho từng nhóm "
+            "(trọng số các câu bằng nhau, giữ nguyên độ chính xác khi suy luận)."
+        )
+
+        st.markdown(
+            "**2. Cơ sở tri thức (Knowledge Base)**\n"
+            "- **27 luật mờ đánh giá stress ($3^3$):** Phủ đủ mọi tổ hợp 3 nhóm "
+            "(`Thấp=0`, `Vừa=1`, `Cao=2`). Tổng chỉ số `0..6` ánh xạ vào 5 mức đầu ra: "
+            "`0 → Bình thường`, `1 → Nhẹ`, `2–3 → Vừa`, `4–5 → Nặng`, `6 → Rất nặng`.\n"
+            "- **9 luật chọn lời khuyên ($3 \\times 3$):** Chọn theo mức độ thuộc trội nhất "
+            "của từng nhóm (mức `Thấp` không thêm lời khuyên; nếu hòa trong sai số $10^{-9}$ "
+            "sẽ gộp tất cả luật tương ứng). Nội dung tham khảo **WHO** & **NHS**."
+        )
+
+        st.markdown(
+            "**3. Động cơ suy diễn Mamdani (Inference Engine)**\n"
+            "- **Mờ hóa đầu vào ($x \\in [0, 3]$):**\n"
+            "  - `Thấp`: vai giảm từ `1` (tại `0`) về `0` (tại `1.5`).\n"
+            "  - `Vừa`: tam giác đỉnh `1` (tại `1.5`), chân `[0, 3]`.\n"
+            "  - `Cao`: vai tăng từ `0` (tại `1.5`) lên `1` (tại `3`).\n"
+            "- **Kích hoạt & Kéo theo:** Phép `AND = min`, cắt hàm thuộc đầu ra bằng `min(α, μ)`.\n"
+            "- **Tổng hợp (Aggregation):** Ghép các vùng đầu ra cùng/khác nhãn bằng toán tử `max`.\n"
+            "- **Giải mờ (Centroid):** 5 tập mờ đầu ra có đỉnh tại `0, 25, 50, 75, 100` "
+            "(ranh giới `12.5; 37.5; 62.5; 87.5`). Tính trọng tâm $z^*$ trên lưới bước `0.1` "
+            "(`1001` điểm); nếu độ thuộc tại $z^*$ bằng nhau, chọn mức cao hơn."
+        )
+
+        st.markdown(
+            "**4. Bộ giải thích & Giao diện (Explanation & UI)**\n"
+            "- **Tại sao dùng Logic mờ?** Xử lý mượt vùng ranh giới cảm xúc thay vì ngưỡng cứng `if-else`.\n"
+            "- **Tại sao lời khuyên dựa theo nhóm?** Hai người cùng mức stress tổng nhưng khác triệu chứng "
+            "trội cần giải pháp khác nhau; mức stress tổng dùng để cảnh báo mức độ nghiêm trọng chung.\n"
+            "- Tách **Tab 1 (Kết quả + Thẻ cảnh báo màu + Lời khuyên)** và **Tab 2 (Giải thích 6 bước "
+            "kèm 9 biểu đồ Vega-Lite & công thức $z^*$)**."
+        )
+
+        st.divider()
+        st.caption(
+            "Đồ án môn Hệ chuyên gia — Mô hình tự xây dựng phục vụ học tập, "
+            "chưa kiểm định lâm sàng và không thay thế chẩn đoán y khoa."
+        )
+
+
 def main() -> None:
     st.set_page_config(page_title="Đánh giá stress bằng logic mờ", page_icon="🧠", layout="centered")
+    render_architecture_sidebar()
     st.title("🧠 Đánh giá stress bằng logic mờ")
     st.write("Trả lời 9 câu hỏi thuộc 3 nhóm biểu hiện để đánh giá stress theo năm mức.")
     st.caption(
@@ -222,22 +294,28 @@ def main() -> None:
             st.warning(str(exc))
             return
 
-        render_stress_summary(result)
-        render_advice_results(advice_results)
+        result_tab, explanation_tab = st.tabs([
+            "📊 Kết quả & Lời khuyên",
+            "🔍 Giải thích suy luận mờ (6 bước)",
+        ])
 
-        st.divider()
-        st.subheader("Giải thích kết quả")
-        st.subheader("1. Điểm trung bình theo biểu hiện")
-        for column, group in zip(st.columns(len(SYMPTOM_GROUPS)), SYMPTOM_GROUPS):
-            column.metric(group.title, f"{averages[group.key]:.2f} / 3")
-        with st.expander("Xem cách tính điểm trung bình"):
-            for group in SYMPTOM_GROUPS:
-                values = answers[group.key]
-                expression = " + ".join(str(value) for value in values)
-                st.write(f"**{group.title}:** ({expression}) ÷ {len(values)} = {averages[group.key]:.2f}")
-            st.caption("Các câu có trọng số bằng nhau; giá trị đầy đủ được dùng cho suy luận.")
-        render_fuzzy_explanation(result, averages)
-        render_advice_explanations(advice_results)
+        with result_tab:
+            render_stress_summary(result)
+            render_advice_results(advice_results)
+
+        with explanation_tab:
+            st.subheader("Giải thích kết quả")
+            st.subheader("1. Điểm trung bình theo biểu hiện")
+            for column, group in zip(st.columns(len(SYMPTOM_GROUPS)), SYMPTOM_GROUPS):
+                column.metric(group.title, f"{averages[group.key]:.2f} / 3")
+            with st.expander("Xem cách tính điểm trung bình"):
+                for group in SYMPTOM_GROUPS:
+                    values = answers[group.key]
+                    expression = " + ".join(str(value) for value in values)
+                    st.write(f"**{group.title}:** ({expression}) ÷ {len(values)} = {averages[group.key]:.2f}")
+                st.caption("Các câu có trọng số bằng nhau; giá trị đầy đủ được dùng cho suy luận.")
+            render_fuzzy_explanation(result, averages)
+            render_advice_explanations(advice_results)
 
     with st.expander("Xem toàn bộ 27 luật của mô hình"):
         st.dataframe([
