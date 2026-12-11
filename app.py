@@ -47,16 +47,17 @@ def render_advice_results(results: tuple[GroupAdviceResult, ...]) -> None:
         "của đồ án, chưa được kiểm định."
     )
     for group in results:
-        st.subheader(f"{group.group_title} — {len(group.selections)} lời khuyên")
-        if not group.selections:
-            st.info("Chưa có lời khuyên bổ sung được chọn cho nhóm này theo bộ luật hiện tại.")
-        for number, selection in enumerate(group.selections, start=1):
-            advice = selection.advice
-            st.markdown(f"**{number}. {advice.title}**")
-            st.write(advice.content)
-            st.caption("Nguồn: " + " · ".join(
-                f"[{source.title}]({source.url})" for source in advice.sources
-            ))
+        with st.container(border=True):
+            st.subheader(f"{group.group_title} — {len(group.selections)} lời khuyên")
+            if not group.selections:
+                st.info("Chưa có lời khuyên bổ sung được chọn cho nhóm này theo bộ luật hiện tại.")
+            for number, selection in enumerate(group.selections, start=1):
+                advice = selection.advice
+                st.markdown(f"**{number}. {advice.title}**")
+                st.write(advice.content)
+                st.caption("Nguồn: " + " · ".join(
+                    f"[{source.title}]({source.url})" for source in advice.sources
+                ))
 
 
 def render_advice_explanations(results: tuple[GroupAdviceResult, ...]) -> None:
